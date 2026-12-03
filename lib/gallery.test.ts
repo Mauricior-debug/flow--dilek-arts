@@ -15,9 +15,9 @@ describe("gallery geometry", () => {
   it("keeps tall and wide paintings inside the wall spacing", () => {
     const tall = frameSize(543, 1080);
     const wide = frameSize(1600, 900);
-    expect(tall.h).toBeLessThanOrEqual(1.42);
+    expect(tall.h).toBeLessThanOrEqual(1.28);
     expect(tall.w).toBeLessThan(tall.h);
-    expect(wide.w).toBeLessThanOrEqual(1.05);
+    expect(wide.w).toBeLessThanOrEqual(0.96);
     expect(wide.h).toBeLessThan(wide.w);
   });
 });

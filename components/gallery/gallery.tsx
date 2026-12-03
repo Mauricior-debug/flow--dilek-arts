@@ -239,7 +239,7 @@ export function Gallery() {
             <SceneBoundary onFail={() => setWebgl(false)}>
               <Canvas
                 className="h-full w-full"
-                camera={{ fov: 38, near: 0.1, far: 80, position: [0, 1.3, 0] }}
+                camera={{ fov: 50, near: 0.1, far: 90, position: [0, 1.4, 0] }}
                 dpr={[1, reduce ? 1 : 1.5]}
                 gl={{ antialias: true, alpha: false, powerPreference: "high-performance" }}
                 onCreated={({ gl }) => {
@@ -278,9 +278,9 @@ export function Gallery() {
 
           {webgl && !ready ? <Loader progress={progress} /> : null}
 
-          <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 px-5 pb-[max(1.1rem,env(safe-area-inset-bottom))] pt-16 text-center">
+          <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 px-5 pb-[max(1rem,env(safe-area-inset-bottom))] text-center">
             <p className="kicker">{artwork.category}</p>
-            <h1 className="display mx-auto mt-3 max-w-[12ch] text-[clamp(2.5rem,6.4vw,4.8rem)]">{artwork.title}</h1>
+            <h1 className="display mx-auto mt-2 max-w-[14ch] text-[clamp(2.15rem,4.6vw,3.7rem)]">{artwork.title}</h1>
             <p className="mt-3 text-[1.02rem] text-muted">
               {formatPrice(artwork.pricePence)} · {artwork.medium}
             </p>
