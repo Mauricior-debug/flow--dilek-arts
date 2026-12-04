@@ -62,6 +62,8 @@ export function Gallery() {
   const draggedRef = useRef(false);
   const leavingRef = useRef<string | null>(null);
   const compactRef = useRef(false);
+  const strafeRef = useRef(0);
+  const walkRef = useRef(0);
   const [active, setActive] = useState(opening);
   const [ready, setReady] = useState(false);
   const [webgl, setWebgl] = useState(true);
@@ -193,27 +195,55 @@ export function Gallery() {
   }, [active, go, reduce, webgl]);
 
   useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
+    const typing = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null;
       const tag = target?.tagName;
-      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target?.isContentEditable) return;
-      const idle = !target || target === document.body || target === document.documentElement;
-      const inside = Boolean(viewportRef.current?.contains(target));
-      if (!idle && !inside) return;
-      if (event.key === "ArrowRight" || event.key === "ArrowDown") {
+      return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || Boolean(target?.isContentEditable);
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (typing(event)) return;
+      const inside = Boolean(viewportRef.current?.contains(document.activeElement)) || document.activeElement === document.body;
+      if (event.key === "w" || event.key === "W" || event.key === "ArrowUp") {
         event.preventDefault();
-        go(active + 1);
-      } else if (event.key === "ArrowLeft" || event.key === "ArrowUp") {
+        walkRef.current = 1;
+        setHint(false);
+      } else if (event.key === "s" || event.key === "S" || event.key === "ArrowDown") {
         event.preventDefault();
-        go(active - 1);
+        walkRef.current = -1;
+        setHint(false);
+      } else if (event.key === "a" || event.key === "A" || event.key === "ArrowLeft") {
+        event.preventDefault();
+        strafeRef.current = -1;
+      } else if (event.key === "d" || event.key === "D" || event.key === "ArrowRight") {
+        event.preventDefault();
+        strafeRef.current = 1;
       } else if (event.key === "Enter" && inside) {
         event.preventDefault();
-        open(artworks[active].slug);
+        open(artworks[Math.round(progressRef.current)].slug);
       }
     };
+    const onUp = (event: KeyboardEvent) => {
+      if (event.key === "w" || event.key === "W" || event.key === "ArrowUp" || event.key === "s" || event.key === "S" || event.key === "ArrowDown") {
+        walkRef.current = 0;
+      }
+      if (event.key === "a" || event.key === "A" || event.key === "ArrowLeft" || event.key === "d" || event.key === "D" || event.key === "ArrowRight") {
+        strafeRef.current = 0;
+      }
+    };
+    let frame = 0;
+    const tick = () => {
+      if (walkRef.current !== 0) window.scrollBy(0, walkRef.current * (reduce ? 28 : 16));
+      frame = window.requestAnimationFrame(tick);
+    };
+    frame = window.requestAnimationFrame(tick);
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [active, go, open]);
+    window.addEventListener("keyup", onUp);
+    return () => {
+      window.cancelAnimationFrame(frame);
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("keyup", onUp);
+    };
+  }, [open, reduce]);
 
   const artwork = artworks[active];
   const step = reduce || !webgl ? 0 : 48;
@@ -232,14 +262,14 @@ export function Gallery() {
           tabIndex={0}
           role="region"
           aria-roledescription="gallery"
-          aria-label="Curved gallery of paintings by Dilek Yavuz. Scroll, drag, or use the arrow keys. Enter opens the centred painting."
+          aria-label="You are inside the Dilek Arts gallery. Scroll, drag, or hold the arrow keys to walk. Move the pointer to look around. A and D step toward the wall. Enter opens the centred painting."
           className="relative h-full outline-none"
         >
           {webgl ? (
             <SceneBoundary onFail={() => setWebgl(false)}>
               <Canvas
                 className="h-full w-full"
-                camera={{ fov: 38, near: 0.1, far: 80, position: [0, 1.3, 0] }}
+                camera={{ fov: 58, near: 0.1, far: 120, position: [0, 1.5, 0] }}
                 dpr={[1, reduce ? 1 : 1.5]}
                 gl={{ antialias: true, alpha: false, powerPreference: "high-performance" }}
                 onCreated={({ gl }) => {
@@ -256,6 +286,7 @@ export function Gallery() {
                     draggedRef={draggedRef}
                   leavingRef={leavingRef}
                   compactRef={compactRef}
+                  strafeRef={strafeRef}
                   reduce={reduce}
                     onOpen={open}
                     onReady={onReady}
@@ -277,10 +308,11 @@ export function Gallery() {
           )}
 
           {webgl && !ready ? <Loader progress={progress} /> : null}
+          <div className="pointer-events-none absolute left-1/2 top-[38%] z-10 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full border border-ink/25" aria-hidden="true" />
 
-          <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 px-5 pb-[max(1.1rem,env(safe-area-inset-bottom))] pt-16 text-center">
+          <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 px-5 pb-[max(1rem,env(safe-area-inset-bottom))] text-center">
             <p className="kicker">{artwork.category}</p>
-            <h1 className="display mx-auto mt-3 max-w-[12ch] text-[clamp(2.5rem,6.4vw,4.8rem)]">{artwork.title}</h1>
+            <h1 className="display mx-auto mt-2 max-w-[14ch] text-[clamp(2.15rem,4.6vw,3.7rem)]">{artwork.title}</h1>
             <p className="mt-3 text-[1.02rem] text-muted">
               {formatPrice(artwork.pricePence)} · {artwork.medium}
             </p>
@@ -295,7 +327,7 @@ export function Gallery() {
             >
               Enter the collection →
             </Link>
-            <p className={`kicker mt-4 ${hint ? "" : "invisible"}`}>Scroll to explore</p>
+            <p className={`kicker mt-4 ${hint ? "" : "invisible"}`}>Walk to explore</p>
             <div className="mx-auto mt-2 grid w-full max-w-md grid-cols-2 items-center text-sm">
               <button
                 className="pointer-events-auto min-h-11 justify-self-start px-1 disabled:opacity-30"
