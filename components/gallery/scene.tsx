@@ -22,12 +22,13 @@ type SceneProps = {
   draggedRef: React.MutableRefObject<boolean>;
   leavingRef: React.MutableRefObject<string | null>;
   compactRef: React.MutableRefObject<boolean>;
+  strafeRef: React.MutableRefObject<number>;
   reduce: boolean;
   onOpen: (slug: string) => void;
   onReady: () => void;
 };
 
-const PAINT_Y = 2.05;
+const PAINT_Y = 3.15;
 
 function makeShadowTexture() {
   const canvas = document.createElement("canvas");
@@ -58,14 +59,21 @@ function makeCyclorama() {
   }
   points.push(new THREE.Vector2(WALL_RADIUS, 12));
   const geometry = new THREE.LatheGeometry(points, 140);
-  geometry.scale(-1, 1, 1);
+  const index = geometry.index;
+  if (index) {
+    for (let i = 0; i < index.count; i += 3) {
+      const a = index.getX(i);
+      index.setX(i, index.getX(i + 2));
+      index.setX(i + 2, a);
+    }
+  }
   geometry.computeVertexNormals();
   const shade = new Float32Array(geometry.attributes.position.count * 3);
   const position = geometry.attributes.position;
   for (let i = 0; i < position.count; i += 1) {
     const y = position.getY(i);
-    const lift = THREE.MathUtils.smoothstep(y, 0.02, COVE + 0.35);
-    const value = 0.9 + lift * 0.075;
+    const lift = THREE.MathUtils.smoothstep(y, 0.2, COVE);
+    const value = THREE.MathUtils.lerp(0.93, 1, lift);
     shade[i * 3] = value;
     shade[i * 3 + 1] = value * 0.988;
     shade[i * 3 + 2] = value * 0.965;
@@ -80,6 +88,7 @@ export function GalleryScene({
   draggedRef,
   leavingRef,
   compactRef,
+  strafeRef,
   reduce,
   onOpen,
   onReady,
@@ -96,6 +105,8 @@ export function GalleryScene({
     cam: new THREE.Vector3(),
     look: new THREE.Vector3(),
     label: new THREE.Vector3(),
+    ahead: new THREE.Vector3(),
+    radial: new THREE.Vector3(),
   });
   const frames = useMemo(() => artworks.map((artwork) => frameSize(artwork.width, artwork.height)), []);
   const shadow = useMemo(() => makeShadowTexture(), []);
@@ -109,8 +120,8 @@ export function GalleryScene({
       const focus = indexToAngle(index, artworks.length);
       const [cx, , cz] = wallPosition(focus - FOCUS_OFFSET, CAMERA_RADIUS);
       const [lx, , lz] = wallPosition(focus, WALL_RADIUS - 0.8);
-      cameras.push(new THREE.Vector3(cx, 1.46, cz));
-      looks.push(new THREE.Vector3(lx, 1.18, lz));
+      cameras.push(new THREE.Vector3(cx, 1.5, cz));
+      looks.push(new THREE.Vector3(lx, 0.28, lz));
     }
     return {
       camera: new THREE.CatmullRomCurve3(cameras),
@@ -161,14 +172,20 @@ export function GalleryScene({
     }
 
     const t = THREE.MathUtils.clamp(progress / Math.max(1, count - 1), 0, 1);
-    const { cam, look } = scratch.current;
+    const { cam, look, ahead, radial } = scratch.current;
     rails.camera.getPoint(t, cam);
     rails.look.getPoint(t, look);
-    if (!reduce) {
-      cam.x += pointer.current.x * 0.08;
-      cam.y += pointer.current.y * -0.035;
-    }
-    if (compactRef.current) cam.lerp(look, 0.16);
+    radial.set(cam.x, 0, cam.z);
+    if (radial.lengthSq() > 0.0001) radial.normalize();
+    cam.addScaledVector(radial, -strafeRef.current * 1.35);
+    ahead.copy(look).sub(cam);
+    const flat = Math.hypot(ahead.x, ahead.z) || 1;
+    const heading = Math.atan2(ahead.x, ahead.z);
+    const yaw = reduce ? 0 : pointer.current.x * (compactRef.current ? 0.22 : 0.62);
+    const pitch = reduce ? 0 : pointer.current.y * (compactRef.current ? 0.12 : 0.42);
+    ahead.set(Math.sin(heading + yaw) * flat, ahead.y - pitch * 1.8, Math.cos(heading + yaw) * flat);
+    look.copy(cam).add(ahead);
+    if (compactRef.current) cam.lerp(look, 0.08);
     cam.lerp(look, dolly.current * 0.58);
     camera.position.copy(cam);
     camera.lookAt(look);
@@ -201,7 +218,7 @@ export function GalleryScene({
     <>
       <color attach="background" args={["#f7f4ee"]} />
       <mesh geometry={room}>
-        <meshBasicMaterial vertexColors side={THREE.FrontSide} toneMapped={false} />
+        <meshBasicMaterial vertexColors side={THREE.DoubleSide} toneMapped={false} />
       </mesh>
       {artworks.map((artwork, index) => {
         const frame = frames[index];
